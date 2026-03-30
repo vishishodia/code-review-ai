@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Code Reviewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0f1a;
+      color: #e0e0e0;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 2rem;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #7c3aed, #3b82f6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #888;
+      margin-bottom: 40px;
+      font-size: 0.95rem;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: #1a1a2e;
+      border: 1px solid #2a2a4a;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      color: #7c3aed;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 200px;
+      background: #0f0f1a;
+      border: 1px solid #2a2a4a;
+      border-radius: 8px;
+      color: #e0e0e0;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+      padding: 16px;
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: #7c3aed;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: linear-gradient(90deg, #7c3aed, #3b82f6);
+      border: none;
+      border-radius: 8px;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 16px;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .results { display: none; }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      margin: 4px 4px 4px 0;
+    }
+
+    .badge-red { background: #3b0a0a; color: #f87171; border: 1px solid #f87171; }
+    .badge-yellow { background: #3b2a00; color: #fbbf24; border: 1px solid #fbbf24; }
+    .badge-blue { background: #0a1a3b; color: #60a5fa; border: 1px solid #60a5fa; }
+
+    .complexity-box {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .complexity-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #7c3aed;
+    }
+
+    .complexity-explanation {
+      color: #aaa;
+      font-size: 0.9rem;
+    }
+
+    .ai-text {
+      font-size: 0.9rem;
+      line-height: 1.7;
+      color: #ccc;
+      white-space: pre-wrap;
+    }
+
+    .loading {
+      text-align: center;
+      color: #7c3aed;
+      padding: 20px;
+      display: none;
+    }
+
+    .dot-flashing {
+      display: inline-block;
+      animation: blink 1.2s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>⚡ AI Code Reviewer</h1>
+    <p class="subtitle">Paste your code and get instant complexity analysis + AI-powered suggestions</p>
+
+    <div class="card">
+      <h2>Your Code</h2>
+      <textarea id="codeInput" placeholder="Paste your Python code here...">for i in range(10):
+    for j in range(10):
+        print(i, j)</textarea>
+      <button id="analyzeBtn" onclick="analyzeCode()">Analyze Code</button>
+    </div>
+
+    <div class="loading" id="loading">
+      <span class="dot-flashing">⚡ Analyzing with AI... this may take a moment</span>
+    </div>
+
+    <div class="results" id="results">
+
+      <div class="card">
+        <h2>⏱ Time Complexity</h2>
+        <div class="complexity-box">
+          <div class="complexity-value" id="complexityValue"></div>
+          <div class="complexity-explanation" id="complexityExplanation"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🔍 Code Analysis</h2>
+        <div id="findings"></div>
+        <div id="suggestions" style="margin-top: 12px;"></div>
+      </div>
+
+      <div class="card">
+        <h2>🤖 AI Suggestions</h2>
+        <div class="ai-text" id="aiSuggestion"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    async function analyzeCode() {
+      const code = document.getElementById('codeInput').value.trim();
+      if (!code) return alert('Please paste some code first.');
+
+      const btn = document.getElementById('analyzeBtn');
+      btn.disabled = true;
+      btn.textContent = 'Analyzing...';
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('results').style.display = 'none';
+
+      try {
+        const response = await fetch('http://127.0.0.1:8000/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+
+        const data = await response.json();
+
+        // Complexity
+        document.getElementById('complexityValue').textContent = data.complexity.complexity;
+        document.getElementById('complexityExplanation').textContent = data.complexity.explanation;
+
+        // Findings
+        const findingsEl = document.getElementById('findings');
+        findingsEl.innerHTML = data.analysis.findings.map(f =>
+          `<span class="badge badge-red">${f}</span>`
+        ).join('');
+
+        // Suggestions
+        const suggestionsEl = document.getElementById('suggestions');
+        suggestionsEl.innerHTML = data.analysis.suggestions.map(s =>
+          `<span class="badge badge-yellow">💡 ${s}</span>`
+        ).join('');
+
+        // AI
+        document.getElementById('aiSuggestion').textContent = data.ai_suggestion;
+
+        document.getElementById('results').style.display = 'block';
+
+      } catch (err) {
+        alert('Error connecting to backend. Make sure the server is running.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Analyze Code';
+        document.getElementById('loading').style.display = 'none';
+      }
+    }
+  </script>
+</body>
+</html>
